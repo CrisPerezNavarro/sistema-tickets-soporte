@@ -15,7 +15,7 @@ Aplicación web ligera para el registro, seguimiento, filtrado y diagnóstico in
 
 ## Instalación y ejecución
 ```bash
-git clone <URL-DE-TU-REPO>
+git clone https://github.com/CrisPerezNavarro/sistema-tickets-soporte.git
 cd mini-sistema-tickets
 python -m venv venv
 # En Windows: venv\Scripts\activate
