@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Tickets e Incidencias</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 960px; margin: auto; }
+        .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        h1, h2 { margin-top: 0; }
+        input, textarea, select, button { padding: 8px 10px; margin: 5px 0; border-radius: 4px; border: 1px solid #ccc; font-size: 14px; }
+        button { background: #0d6efd; color: #fff; border: none; cursor: pointer; }
+        button:hover { background: #0b5ed7; }
+        button.btn-danger { background: #dc3545; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border-bottom: 1px solid #e0e0e0; padding: 10px; text-align: left; vertical-align: top; }
+        th { background: #f8f9fa; }
+        .badge { padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+        .Alta { background: #f8d7da; color: #842029; }
+        .Media { background: #fff3cd; color: #664d03; }
+        .Baja { background: #d1e7dd; color: #0f5132; }
+        .filtros { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+        textarea.diag { width: 95%; min-height: 45px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Sistema de Tickets e Incidencias</h1>
+
+    <div class="card">
+        <h2>Nuevo Ticket</h2>
+        <form id="formTicket">
+            <div class="grid">
+                <input type="text" id="titulo" placeholder="Título de la incidencia" required>
+                <select id="prioridad">
+                    <option value="Baja">Prioridad: Baja</option>
+                    <option value="Media" selected>Prioridad: Media</option>
+                    <option value="Alta">Prioridad: Alta</option>
+                </select>
+            </div>
+            <textarea id="descripcion" style="width: 98%;" rows="2" placeholder="Describe el error o solicitud..." required></textarea><br>
+            <button type="submit">Registrar Ticket</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Listado y Diagnóstico</h2>
+        <div class="filtros">
+            <select id="filtroEstado" onchange="cargarTickets()">
+                <option value="">Todos los estados</option>
+                <option value="Abierto">Abierto</option>
+                <option value="En diagnóstico">En diagnóstico</option>
+                <option value="Escalado">Escalado</option>
+                <option value="Resuelto">Resuelto</option>
+            </select>
+            <select id="filtroPrioridad" onchange="cargarTickets()">
+                <option value="">Todas las prioridades</option>
+                <option value="Alta">Alta</option>
+                <option value="Media">Media</option>
+                <option value="Baja">Baja</option>
+            </select>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID / Fecha</th>
+                    <th>Incidencia</th>
+                    <th>Prioridad</th>
+                    <th>Estado y Diagnóstico</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="tablaTickets"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+async function cargarTickets() {
+    const estado = document.getElementById("filtroEstado").value;
+    const prioridad = document.getElementById("filtroPrioridad").value;
+    const res = await fetch(`/api/tickets?estado=${encodeURIComponent(estado)}&prioridad=${encodeURIComponent(prioridad)}`);
+    const tickets = await res.json();
+    const tbody = document.getElementById("tablaTickets");
+    tbody.innerHTML = "";
+
+    tickets.forEach(t => {
+        tbody.innerHTML += `
+            <tr>
+                <td><strong>#${t.id}</strong><br><small>${t.fecha_creacion}</small></td>
+                <td><strong>${t.titulo}</strong><br><small>${t.descripcion}</small></td>
+                <td><span class="badge ${t.prioridad}">${t.prioridad}</span></td>
+                <td>
+                    <select id="estado-${t.id}">
+                        ${["Abierto", "En diagnóstico", "Escalado", "Resuelto"].map(e =>
+                            `<option value="${e}" ${t.estado === e ? "selected" : ""}>${e}</option>`
+                        ).join("")}
+                    </select>
+                    <textarea id="diag-${t.id}" class="diag" placeholder="Notas de diagnóstico / causa raíz...">${t.diagnostico || ""}</textarea>
+                </td>
+                <td>
+                    <button onclick="guardarCambios(${t.id})">Guardar</button>
+                    <button class="btn-danger" onclick="eliminarTicket(${t.id})">Eliminar</button>
+                </td>
+            </tr>`;
+    });
+}
+
+document.getElementById("formTicket").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+        titulo: document.getElementById("titulo").value,
+        descripcion: document.getElementById("descripcion").value,
+        prioridad: document.getElementById("prioridad").value
+    };
+    await fetch("/api/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    e.target.reset();
+    cargarTickets();
+});
+
+async function guardarCambios(id) {
+    const payload = {
+        estado: document.getElementById(`estado-${id}`).value,
+        diagnostico: document.getElementById(`diag-${id}`).value
+    };
+    await fetch(`/api/tickets/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    cargarTickets();
+}
+
+async function eliminarTicket(id) {
+    if (!confirm("¿Eliminar este ticket?")) return;
+    await fetch(`/api/tickets/${id}`, { method: "DELETE" });
+    cargarTickets();
+}
+
+cargarTickets();
+</script>
+</body>
+</html>
